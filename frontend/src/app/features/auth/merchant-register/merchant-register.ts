@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { finalize } from 'rxjs';
+
 interface MerchantApplicationResponse {
   message: string;
   status?: string;
@@ -17,7 +18,6 @@ interface MerchantApplicationResponse {
   styleUrl: './merchant-register.css',
 })
 export class MerchantRegister {
-
   errorMessage = '';
   successMessage = '';
   isSubmitting = false;
@@ -38,7 +38,6 @@ export class MerchantRegister {
       socialMedia: '',
       registrationNumber: '',
       businessDescription: '',
-
       averageShipmentsPerDay: '',
       averageShipmentsPerMonth: '',
       currentCourierPartner: '',
@@ -46,30 +45,32 @@ export class MerchantRegister {
       shippingCities: '',
       pickupRequired: '',
       pickupAddress: '',
-
       paymentMethod: '',
       expectedCodVolume: '',
-
       contactPerson: '',
       email: '',
       phone: '',
       alternatePhone: '',
       businessAddress: '',
       businessCity: '',
-
       returnAddress: '',
       returnCity: '',
       returnArea: '',
       returnContactPerson: '',
       returnContactNumber: '',
-
       password: '',
     };
   }
 
   onSubmit(): void {
+    console.log('SUBMIT STARTED');
+
     this.errorMessage = '';
     this.successMessage = '';
+
+    if (this.isSubmitting) {
+      return;
+    }
 
     if (
       this.form.shippingCoverage === 'Selected Cities' &&
@@ -101,7 +102,6 @@ export class MerchantRegister {
       businessName: this.form.businessName.trim(),
       businessType: this.form.businessType.trim(),
       businessCategory: this.form.businessCategory.trim(),
-
       website: this.form.website.trim(),
       socialMediaLink: this.form.socialMedia.trim(),
       registrationNumber: this.form.registrationNumber.trim(),
@@ -132,18 +132,16 @@ export class MerchantRegister {
 
       paymentMethod: this.form.paymentMethod.trim(),
       expectedCodVolume: this.form.expectedCodVolume.trim(),
-
       contactPerson: this.form.contactPerson.trim(),
       email: this.form.email.trim().toLowerCase(),
       phone: this.form.phone.trim(),
       alternatePhone: this.form.alternatePhone.trim(),
-
       businessAddress: this.form.businessAddress.trim(),
       businessCity: this.form.businessCity.trim(),
-
       returnAddress: this.form.returnAddress.trim(),
       returnCity: this.form.returnCity.trim(),
       returnArea: this.form.returnArea.trim(),
+
       returnContactPerson:
         this.form.returnContactPerson.trim(),
 
@@ -153,28 +151,47 @@ export class MerchantRegister {
       password: this.form.password,
     };
 
-    
-this.isSubmitting = true;
+    console.log('REQUEST PAYLOAD:', payload);
 
-this.http
-  .post<MerchantApplicationResponse>(this.apiUrl, payload)
-  .pipe(
-    finalize(() => {
-      this.isSubmitting = false;
-    })
-  )
-  .subscribe({
-    next: (response) => {
-      this.successMessage = response.message;
-      this.form = this.getEmptyForm();
-    },
+    this.isSubmitting = true;
 
-    error: (error) => {
-      this.errorMessage =
-        error.error?.message ||
-        'Unable to submit your application. Please try again.';
-    },
-  });
+    this.http
+      .post<MerchantApplicationResponse>(
+        this.apiUrl,
+        payload
+      )
+      .pipe(
+        finalize(() => {
+          console.log('FINALIZE EXECUTED');
+          this.isSubmitting = false;
+        })
+      )
+      .subscribe({
+        next: (response) => {
+          console.log('SUCCESS RESPONSE:', response);
 
+          this.successMessage = response.message;
+          this.errorMessage = '';
+
+          console.log(
+            'SUCCESS MESSAGE VALUE:',
+            this.successMessage
+          );
+
+          this.form = this.getEmptyForm();
+        },
+
+        error: (error) => {
+          console.error('HTTP ERROR OBJECT:', error);
+          console.log('ERROR STATUS:', error.status);
+          console.log('ERROR MESSAGE:', error.message);
+          console.log('ERROR BODY:', error.error);
+
+          this.errorMessage =
+            error.error?.message ||
+            error.message ||
+            'Unable to submit your application. Please try again.';
+        },
+      });
   }
 }
