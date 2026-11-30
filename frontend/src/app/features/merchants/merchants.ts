@@ -1,6 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { finalize, Subscription } from 'rxjs';
 
 interface Merchant {
   merchant_id: number;
@@ -18,23 +20,23 @@ interface MerchantApplication {
   businessName: string;
   businessType: string;
   businessCategory: string;
-  website: string;
-  socialMedia: string;
-  registrationNumber: string;
-  businessDescription: string;
+  website: string | null;
+  socialMediaLink: string | null;
+  registrationNumber: string | null;
+  businessDescription: string | null;
   averageShipmentsPerDay: string;
-  averageShipmentsPerMonth: string;
-  currentCourierPartner: string;
+  averageShipmentsPerMonth: string | null;
+  currentCourierPartner: string | null;
   shippingCoverage: string;
-  shippingCities: string;
-  pickupRequired: string;
-  pickupAddress: string;
+  shippingCities: string | null;
+  pickupRequired: boolean;
+  pickupAddress: string | null;
   paymentMethod: string;
-  expectedCodVolume: string;
+  expectedCodVolume: string | null;
   contactPerson: string;
   email: string;
   phone: string;
-  alternatePhone: string;
+  alternatePhone: string | null;
   businessAddress: string;
   businessCity: string;
   returnAddress: string;
@@ -42,8 +44,21 @@ interface MerchantApplication {
   returnArea: string;
   returnContactPerson: string;
   returnContactNumber: string;
-  status: 'Pending Approval' | 'Approved' | 'Rejected';
+  status: 'pending' | 'approved' | 'rejected';
   submittedAt: string;
+  rejectionReason: string | null;
+}
+
+interface MerchantApplicationsResponse {
+  applications: MerchantApplication[];
+  total: number;
+  pendingCount: number;
+  page: number;
+  pageSize: number;
+}
+
+interface MerchantApplicationResponse {
+  application: MerchantApplication;
 }
 
 @Component({
@@ -52,7 +67,7 @@ interface MerchantApplication {
   templateUrl: './merchants.html',
   styleUrl: './merchants.css',
 })
-export class Merchants implements OnInit {
+export class Merchants implements OnInit, OnDestroy {
 
   merchants: Merchant[] = [
     {
@@ -91,6 +106,18 @@ export class Merchants implements OnInit {
 
   searchTerm = '';
   statusFilter = 'All';
+  applicationSearch = '';
+  applicationStatusFilter = 'pending';
+  applicationPage = 1;
+  readonly applicationPageSize = 10;
+  totalApplications = 0;
+  totalPendingApplications = 0;
+  isLoadingApplications = false;
+  isLoadingApplicationDetails = false;
+  isReviewingApplication: number | null = null;
+  applicationError = '';
+  applicationSuccess = '';
+  applicationDetailsError = '';
   showForm = false;
 
   showApplicationDetails = false;
@@ -98,9 +125,23 @@ export class Merchants implements OnInit {
 
   newMerchant: Merchant = this.getEmptyMerchant();
 
+  private readonly apiUrl = 'http://localhost:5000/api/merchant-applications';
+  private applicationsRequest?: Subscription;
+  private applicationDetailsRequest?: Subscription;
+
+  constructor(
+    private http: HttpClient,
+    private changeDetector: ChangeDetectorRef
+  ) {}
+
   ngOnInit(): void {
     this.loadMerchants();
     this.loadApplications();
+  }
+
+  ngOnDestroy(): void {
+    this.applicationsRequest?.unsubscribe();
+    this.applicationDetailsRequest?.unsubscribe();
   }
 
   loadMerchants(): void {
@@ -116,21 +157,39 @@ export class Merchants implements OnInit {
   }
 
   loadApplications(): void {
-    try {
-      this.applications = JSON.parse(
-        localStorage.getItem('merchant_applications') || '[]'
-      );
-    } catch {
-      this.applications = [];
-      console.error('Unable to load merchant applications.');
-    }
-  }
+    this.applicationsRequest?.unsubscribe();
+    this.isLoadingApplications = true;
+    this.applicationError = '';
+    const params = new HttpParams()
+      .set('page', this.applicationPage)
+      .set('pageSize', this.applicationPageSize)
+      .set('search', this.applicationSearch.trim())
+      .set('status', this.applicationStatusFilter);
 
-  saveApplications(): void {
-    localStorage.setItem(
-      'merchant_applications',
-      JSON.stringify(this.applications)
-    );
+    this.applicationsRequest = this.http
+      .get<MerchantApplicationsResponse>(this.apiUrl, { params })
+      .pipe(
+        finalize(() => {
+          this.isLoadingApplications = false;
+          this.changeDetector.markForCheck();
+        })
+      )
+      .subscribe({
+        next: (response) => {
+          this.applications = response.applications;
+          this.totalApplications = response.total;
+          this.totalPendingApplications = response.pendingCount;
+          this.applicationError = '';
+        },
+        error: (error) => {
+          this.applications = [];
+          this.totalApplications = 0;
+          this.totalPendingApplications = 0;
+          this.applicationError =
+            error.error?.message ||
+            'Unable to load merchant applications. Please try again.';
+        },
+      });
   }
 
   saveMerchants(): void {
@@ -140,14 +199,27 @@ export class Merchants implements OnInit {
     );
   }
 
-  get pendingApplications(): MerchantApplication[] {
-    return this.applications.filter(
-      application => application.status === 'Pending Approval'
-    );
+  get pendingCount(): number {
+    return this.totalPendingApplications;
   }
 
-  get pendingCount(): number {
-    return this.pendingApplications.length;
+  get applicationPageCount(): number {
+    return Math.max(1, Math.ceil(this.totalApplications / this.applicationPageSize));
+  }
+
+  onApplicationFiltersChanged(): void {
+    this.applicationPage = 1;
+    this.loadApplications();
+  }
+
+  changeApplicationPage(offset: number): void {
+    const nextPage = this.applicationPage + offset;
+    if (nextPage < 1 || nextPage > this.applicationPageCount) {
+      return;
+    }
+
+    this.applicationPage = nextPage;
+    this.loadApplications();
   }
 
   get totalMerchants(): number {
@@ -182,50 +254,41 @@ export class Merchants implements OnInit {
   }
 
   viewApplication(application: MerchantApplication): void {
+    this.applicationDetailsRequest?.unsubscribe();
     this.selectedApplication = application;
     this.showApplicationDetails = true;
+    this.isLoadingApplicationDetails = true;
+    this.applicationDetailsError = '';
+
+    this.applicationDetailsRequest = this.http
+      .get<MerchantApplicationResponse>(`${this.apiUrl}/${application.id}`)
+      .pipe(
+        finalize(() => {
+          this.isLoadingApplicationDetails = false;
+          this.changeDetector.markForCheck();
+        })
+      )
+      .subscribe({
+        next: (response) => {
+          this.selectedApplication = response.application;
+        },
+        error: (error) => {
+          this.applicationDetailsError =
+            error.error?.message ||
+            'Unable to refresh application details.';
+        },
+      });
   }
 
   closeApplicationDetails(): void {
+    this.applicationDetailsRequest?.unsubscribe();
     this.selectedApplication = null;
     this.showApplicationDetails = false;
+    this.applicationDetailsError = '';
   }
 
   approveApplication(application: MerchantApplication): void {
-    const alreadyExists = this.merchants.some(
-      merchant =>
-        merchant.email.toLowerCase() ===
-        application.email.toLowerCase()
-    );
-
-    if (alreadyExists) {
-      alert('A merchant with this email already exists.');
-      return;
-    }
-
-    const merchant: Merchant = {
-      merchant_id:
-        Math.max(0, ...this.merchants.map(m => m.merchant_id)) + 1,
-
-      name: application.businessName,
-      contact_person: application.contactPerson,
-      email: application.email,
-      phone: application.phone,
-      address: application.businessAddress,
-      city: application.businessCity,
-      is_active: true
-    };
-
-    this.merchants.unshift(merchant);
-
-    application.status = 'Approved';
-
-    this.saveMerchants();
-    this.saveApplications();
-
-    this.closeApplicationDetails();
-
-    alert('Merchant application approved successfully.');
+    this.reviewApplication(application, 'approve');
   }
 
   rejectApplication(application: MerchantApplication): void {
@@ -237,13 +300,46 @@ export class Merchants implements OnInit {
       return;
     }
 
-    application.status = 'Rejected';
+    this.reviewApplication(application, 'reject');
+  }
 
-    this.saveApplications();
+  private reviewApplication(
+    application: MerchantApplication,
+    decision: 'approve' | 'reject'
+  ): void {
+    if (this.isReviewingApplication !== null) {
+      return;
+    }
 
-    this.closeApplicationDetails();
+    this.isReviewingApplication = application.id;
+    this.applicationError = '';
+    this.applicationSuccess = '';
 
-    alert('Merchant application rejected.');
+    this.http
+      .patch<{ message: string }>(
+        `${this.apiUrl}/${application.id}/${decision}`,
+        {}
+      )
+      .pipe(
+        finalize(() => {
+          this.isReviewingApplication = null;
+          this.changeDetector.markForCheck();
+        })
+      )
+      .subscribe({
+        next: (response) => {
+          this.applicationSuccess = response.message;
+          this.closeApplicationDetails();
+          this.loadApplications();
+        },
+        error: (error) => {
+          const message =
+            error.error?.message ||
+            `Unable to ${decision} this application. Please try again.`;
+          this.applicationError = message;
+          this.applicationDetailsError = message;
+        },
+      });
   }
 
   getEmptyMerchant(): Merchant {

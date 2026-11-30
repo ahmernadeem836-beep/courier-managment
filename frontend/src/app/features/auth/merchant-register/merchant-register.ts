@@ -1,6 +1,6 @@
 
-import { Component } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectorRef, Component } from '@angular/core';
+import { FormsModule, NgForm } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { finalize } from 'rxjs';
@@ -27,7 +27,10 @@ export class MerchantRegister {
 
   form = this.getEmptyForm();
 
-  constructor(private http: HttpClient) {}
+  constructor(
+    private http: HttpClient,
+    private changeDetector: ChangeDetectorRef
+  ) {}
 
   private getEmptyForm() {
     return {
@@ -62,9 +65,7 @@ export class MerchantRegister {
     };
   }
 
-  onSubmit(): void {
-    console.log('SUBMIT STARTED');
-
+  onSubmit(registrationForm: NgForm): void {
     this.errorMessage = '';
     this.successMessage = '';
 
@@ -151,9 +152,8 @@ export class MerchantRegister {
       password: this.form.password,
     };
 
-    console.log('REQUEST PAYLOAD:', payload);
-
     this.isSubmitting = true;
+    this.changeDetector.markForCheck();
 
     this.http
       .post<MerchantApplicationResponse>(
@@ -162,35 +162,24 @@ export class MerchantRegister {
       )
       .pipe(
         finalize(() => {
-          console.log('FINALIZE EXECUTED');
           this.isSubmitting = false;
+          this.changeDetector.markForCheck();
         })
       )
       .subscribe({
         next: (response) => {
-          console.log('SUCCESS RESPONSE:', response);
-
-          this.successMessage = response.message;
-          this.errorMessage = '';
-
-          console.log(
-            'SUCCESS MESSAGE VALUE:',
-            this.successMessage
-          );
-
-          this.form = this.getEmptyForm();
+          this.successMessage =
+            response.message || 'Your application was submitted successfully.';
+          registrationForm.resetForm(this.getEmptyForm());
+          this.changeDetector.markForCheck();
         },
 
         error: (error) => {
-          console.error('HTTP ERROR OBJECT:', error);
-          console.log('ERROR STATUS:', error.status);
-          console.log('ERROR MESSAGE:', error.message);
-          console.log('ERROR BODY:', error.error);
-
           this.errorMessage =
             error.error?.message ||
             error.message ||
             'Unable to submit your application. Please try again.';
+          this.changeDetector.markForCheck();
         },
       });
   }

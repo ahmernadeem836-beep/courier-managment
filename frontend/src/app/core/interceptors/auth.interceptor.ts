@@ -2,9 +2,9 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const isPublicMerchantSignup = req.url.includes(
-    '/api/merchant-applications'
-  );
+  const isPublicMerchantSignup =
+    req.method === 'POST' &&
+    req.url.replace(/\/+$/, '').endsWith('/api/merchant-applications');
 
   if (isPublicMerchantSignup) {
     return next(req);

@@ -41,20 +41,51 @@
 
   </div>
 
-  <!-- Pending Applications -->
+  <!-- Merchant Applications -->
   <div class="bg-white rounded-xl border border-slate-200 shadow-sm">
 
     <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-slate-800">Pending Applications</h2>
         <p class="text-sm text-slate-500 mt-1">
-          Review and manage new merchant applications.
+          Review and manage merchant applications.
         </p>
       </div>
 
       <span class="bg-amber-50 text-amber-700 px-3 py-1.5 rounded-full text-xs font-semibold">
         {{ pendingCount }} Pending
       </span>
+    </div>
+
+    @if (applicationSuccess) {
+      <div role="status" class="mx-5 mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+        {{ applicationSuccess }}
+      </div>
+    }
+    @if (applicationError) {
+      <div role="alert" class="mx-5 mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        {{ applicationError }}
+      </div>
+    }
+
+    <div class="flex flex-col gap-3 p-5 sm:flex-row">
+      <input
+        type="search"
+        name="applicationSearch"
+        [(ngModel)]="applicationSearch"
+        (ngModelChange)="onApplicationFiltersChanged()"
+        placeholder="Search business, contact, email, phone or city..."
+        class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm sm:flex-1">
+      <select
+        name="applicationStatusFilter"
+        [(ngModel)]="applicationStatusFilter"
+        (ngModelChange)="onApplicationFiltersChanged()"
+        class="rounded-lg border border-slate-300 px-4 py-2 text-sm">
+        <option value="pending">Pending</option>
+        <option value="approved">Approved</option>
+        <option value="rejected">Rejected</option>
+        <option value="all">All statuses</option>
+      </select>
     </div>
 
     <div class="overflow-x-auto">
@@ -68,13 +99,14 @@
             <th class="px-6 py-4">Phone</th>
             <th class="px-6 py-4">City</th>
             <th class="px-6 py-4">Submitted</th>
+            <th class="px-6 py-4">Status</th>
             <th class="px-6 py-4">Actions</th>
           </tr>
         </thead>
 
         <tbody class="divide-y divide-slate-100">
 
-          @for (application of pendingApplications; track application.id) {
+          @for (application of applications; track application.id) {
             <tr class="hover:bg-slate-50 transition">
 
               <td class="px-6 py-4">
@@ -106,6 +138,8 @@
                 {{ application.submittedAt | date:'dd MMM yyyy' }}
               </td>
 
+              <td class="px-6 py-4 capitalize">{{ application.status }}</td>
+
               <td class="px-6 py-4">
                 <div class="flex items-center gap-3">
 
@@ -116,19 +150,23 @@
                     View
                   </button>
 
-                  <button
-                    type="button"
-                    (click)="approveApplication(application)"
-                    class="text-emerald-600 hover:text-emerald-800 font-semibold text-xs">
-                    Approve
-                  </button>
+                  @if (application.status === 'pending') {
+                    <button
+                      type="button"
+                      (click)="approveApplication(application)"
+                      [disabled]="isReviewingApplication === application.id"
+                      class="text-emerald-600 hover:text-emerald-800 font-semibold text-xs disabled:opacity-50">
+                      {{ isReviewingApplication === application.id ? 'Working...' : 'Approve' }}
+                    </button>
 
-                  <button
-                    type="button"
-                    (click)="rejectApplication(application)"
-                    class="text-red-600 hover:text-red-800 font-semibold text-xs">
-                    Reject
-                  </button>
+                    <button
+                      type="button"
+                      (click)="rejectApplication(application)"
+                      [disabled]="isReviewingApplication === application.id"
+                      class="text-red-600 hover:text-red-800 font-semibold text-xs disabled:opacity-50">
+                      Reject
+                    </button>
+                  }
 
                 </div>
               </td>
@@ -136,19 +174,47 @@
             </tr>
           }
 
-          @if (pendingApplications.length === 0) {
+          @if (!isLoadingApplications && applications.length === 0) {
             <tr>
-              <td colspan="7" class="text-center py-10 text-slate-400">
-                <p class="font-medium">No pending applications found.</p>
+              <td colspan="8" class="text-center py-10 text-slate-400">
+                <p class="font-medium">No applications found.</p>
                 <p class="text-xs mt-1">
-                  New merchant applications will appear here.
+                  Try changing your search or status filter.
                 </p>
+              </td>
+            </tr>
+          }
+          @if (isLoadingApplications && applications.length === 0) {
+            <tr>
+              <td colspan="8" class="text-center py-10 text-slate-400">
+                Loading applications...
               </td>
             </tr>
           }
 
         </tbody>
       </table>
+    </div>
+
+    <div class="flex items-center justify-between border-t border-slate-100 px-5 py-4 text-sm text-slate-500">
+      <span>{{ totalApplications }} matching application(s)</span>
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          (click)="changeApplicationPage(-1)"
+          [disabled]="applicationPage <= 1 || isLoadingApplications"
+          class="rounded border border-slate-300 px-3 py-1.5 disabled:opacity-40">
+          Previous
+        </button>
+        <span>Page {{ applicationPage }} of {{ applicationPageCount }}</span>
+        <button
+          type="button"
+          (click)="changeApplicationPage(1)"
+          [disabled]="applicationPage >= applicationPageCount || isLoadingApplications"
+          class="rounded border border-slate-300 px-3 py-1.5 disabled:opacity-40">
+          Next
+        </button>
+      </div>
     </div>
 
   </div>
@@ -441,6 +507,9 @@
 
         <!-- Modal Body -->
         <div class="p-6 space-y-7">
+          @if (isLoadingApplicationDetails) {
+            <p class="text-sm text-slate-500">Refreshing application details...</p>
+          }
 
           <!-- Business Information -->
           <section>
@@ -475,7 +544,7 @@
 
               <div>
                 <p class="text-slate-400">Social Media</p>
-                <p class="font-semibold text-slate-800">{{ application.socialMedia || 'N/A' }}</p>
+                <p class="font-semibold text-slate-800">{{ application.socialMediaLink || 'N/A' }}</p>
               </div>
 
               <div class="sm:col-span-2">
@@ -519,7 +588,7 @@
 
               <div>
                 <p class="text-slate-400">Pickup Required</p>
-                <p class="font-semibold text-slate-800">{{ application.pickupRequired }}</p>
+                <p class="font-semibold text-slate-800">{{ application.pickupRequired ? 'Yes' : 'No' }}</p>
               </div>
 
               <div class="sm:col-span-2">
@@ -654,6 +723,12 @@
                   {{ application.status }}
                 </span>
               </div>
+              @if (application.rejectionReason) {
+                <div class="sm:col-span-2">
+                  <p class="text-slate-400">Rejection Reason</p>
+                  <p class="font-semibold text-slate-800">{{ application.rejectionReason }}</p>
+                </div>
+              }
             </div>
           </section>
 
@@ -669,19 +744,27 @@
             Close
           </button>
 
-          <button
-            type="button"
-            (click)="rejectApplication(application)"
-            class="px-5 py-2.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-sm font-semibold">
-            Reject Application
-          </button>
+          @if (applicationDetailsError) {
+            <p role="alert" class="mr-auto text-sm text-red-600">{{ applicationDetailsError }}</p>
+          }
 
-          <button
-            type="button"
-            (click)="approveApplication(application)"
-            class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
-            Approve Application
-          </button>
+          @if (application.status === 'pending') {
+            <button
+              type="button"
+              (click)="rejectApplication(application)"
+              [disabled]="isReviewingApplication === application.id"
+              class="px-5 py-2.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 text-sm font-semibold disabled:opacity-50">
+              Reject Application
+            </button>
+
+            <button
+              type="button"
+              (click)="approveApplication(application)"
+              [disabled]="isReviewingApplication === application.id"
+              class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50">
+              Approve Application
+            </button>
+          }
 
         </div>
 

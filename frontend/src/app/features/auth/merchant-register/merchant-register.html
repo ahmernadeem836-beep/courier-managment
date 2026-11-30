@@ -25,7 +25,7 @@
       </div>
 
       @if (successMessage) {
-        <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+        <div role="status" aria-live="polite" class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
           <p class="font-semibold">Application Submitted</p>
           <p class="mt-1">{{ successMessage }}</p>
           <p class="mt-2">
@@ -36,13 +36,13 @@
       }
 
       @if (errorMessage) {
-        <div class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+        <div role="alert" aria-live="assertive" class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
           {{ errorMessage }}
         </div>
       }
 
       <form
-        (ngSubmit)="onSubmit()"
+        (ngSubmit)="onSubmit(registrationForm)"
         #registrationForm="ngForm"
         class="space-y-10">
 
